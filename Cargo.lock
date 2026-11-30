@@ -2792,7 +2792,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "spatie-missing-page-redirector"
+name = "spatie-laravel-missing-page-redirector"
 version = "0.1.0"
 dependencies = [
  "laravel-rust",

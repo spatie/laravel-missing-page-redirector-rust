@@ -343,7 +343,7 @@ fn rejects_unsafe_targets_malformed_patterns_and_non_redirect_statuses() {
         ("/old/{id}", "/{unknown}"),
         ("/old/{id}/{id}", "/new"),
         ("/old/{id?}/required", "/new"),
-        ("/old/*/bad", "/new"),
+        ("/old/*/*", "/new"),
     ] {
         assert!(
             RedirectRule::new(source, target).is_err(),

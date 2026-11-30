@@ -23,15 +23,54 @@ let rules = RedirectRules::new([
 # }
 ```
 
-Rules match the original percent-encoded path, case-sensitively. The first matching rule wins. Trailing slashes are significant. A named parameter matches one nonempty segment; names start with an ASCII letter and contain only letters, numbers and underscores. A terminal `*` matches the remaining path, including slashes, as `{wildcard}`. A pattern such as `/old/{one?}/{two?}` accepts zero, one or two trailing segments. Missing parameters remove their preceding slash in the target.
+Rules match the original percent-encoded path, case-sensitively. The first matching rule wins. Trailing slashes are significant. A named parameter matches one nonempty segment; names start with an ASCII letter and contain only letters, numbers and underscores. One `*` matches a path, including slashes, as `{wildcard}`. It can precede a literal suffix, for example `/archive/*/edit`. A pattern such as `/old/{one?}/{two?}` accepts zero, one or two trailing segments. Missing parameters remove their preceding slash in the target.
 
 Targets are root-relative paths or absolute HTTP(S) URLs. Encode spaces, non-ASCII path characters, and literal braces before constructing a rule. Captures are inserted once, without decoding or re-encoding. Parameters cannot change an absolute target's origin. Constructors return typed errors for invalid patterns, unknown parameters, invalid targets or unsupported statuses. Redirect status can be 301, 302, 303, 307 or 308.
 
 Source patterns never include queries. Incoming query strings are dropped by default. `preserve_query(true)` copies the original query bytes, including repeated keys, only when the target has no query. A configured target query always wins; fragments stay after the query.
 
+## Application configuration
+
+Register a native typed section in the application's configuration hook. `ConfigurationRedirector` reads its ordered rules; a custom `Redirector` can still use the same response-status policy.
+
+```rust
+use laravel::Application;
+use spatie_missing_page_redirector::{
+    Config, ConfigurationRedirector, RedirectRule, RedirectRules, RedirectsMissingPages,
+};
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let redirector = RedirectsMissingPages::new(ConfigurationRedirector, "https://example.com")?;
+let app = Application::configure()
+#   .replace_env(laravel::config::Env::default())
+    .with_config(|config, env| {
+        config.set(Config {
+            redirects: RedirectRules::new([
+                RedirectRule::new("/old", "/new").expect("valid redirect rule"),
+            ]),
+            ..Config::from_env(env)
+        });
+    })
+    .with_middleware(move |middleware, _| { middleware.append(redirector); })
+    .create();
+# use laravel::testing::MakesHttpRequests;
+# tokio::runtime::Runtime::new()?.block_on(async {
+#     app.get("/old").await.assert_status(301).assert_header("location", "/new");
+# });
+# Ok(())
+# }
+```
+
+- `enabled` defaults to `true`. Set `MISSING_PAGE_REDIRECTOR_ENABLED=false` to skip lookup and events.
+- `redirect_status_codes` defaults to `[StatusCode::NOT_FOUND]`. `MISSING_PAGE_REDIRECTOR_STATUS_CODES=418,500` selects those responses instead of 404.
+- An empty typed status list allows every response status, including 200. Set `MISSING_PAGE_REDIRECTOR_STATUS_CODES=all` for this behavior. This intentionally lets matching rules replace existing pages. Blank environment values use the default 404 filter, following the framework's environment rules.
+- `redirects` defaults to an empty ordered rule set. Configure rules in code; the environment selects policy, not executable provider types.
+- Invalid environment values fail native application validation at startup.
+
+Without a config section, middleware using static rules or a custom redirector retains the default 404-only policy. `ConfigurationRedirector` requires its section; missing configuration is an error rather than an empty rule set. Both policies always leave methods other than GET and HEAD untouched.
+
 ## Dynamic providers
 
-The framework calls the provider only after GET or HEAD returns 404. Perform asynchronous repository queries here so edits take effect without restarting the application. Return a slug rule first when an old article slug exists; otherwise build rules from the current redirect rows. Keep the rule anchored to the full path so `/old-slug/extra` cannot redirect as `/old-slug`.
+The framework calls the provider only after an eligible GET or HEAD response. Perform asynchronous repository queries here so edits take effect without restarting the application. Return a slug rule first when an old article slug exists; otherwise build rules from the current redirect rows. Keep the rule anchored to the full path so `/old-slug/extra` cannot redirect as `/old-slug`.
 
 This executable example uses a small in-memory repository. An application can replace the lookup with an awaited database query without changing the middleware.
 
@@ -77,7 +116,45 @@ let app = laravel::Application::configure()
 # }
 ```
 
-`RedirectRequest::path()` and `query()` contain no request headers, body or trusted origin. Provider errors go to the framework's error handler rather than becoming silent misses. No events, database models, or service provider registration are required.
+`RedirectRequest::path()` and `query()` contain no request headers, body or trusted origin. Provider errors go to the framework's error handler rather than becoming silent misses. No database models or service provider registration are required.
+
+## Events
+
+Register native listeners with the application's `with_events` hook:
+
+```rust
+use laravel::event::Event;
+use spatie_missing_page_redirector::events::RouteWasHit;
+
+async fn record_redirect(event: Event<RouteWasHit>) {
+    assert_eq!(event.route, "/new");
+    assert_eq!(event.missing_url, "/old");
+    assert_eq!(event.status_code.as_u16(), 301);
+}
+
+# use spatie_missing_page_redirector::{RedirectRule, RedirectRules, RedirectsMissingPages};
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let middleware = RedirectsMissingPages::new(RedirectRules::new([
+#     RedirectRule::new("/old", "/new")?,
+# ]), "https://example.com")?;
+let app = laravel::Application::configure()
+#   .replace_env(laravel::config::Env::default())
+    .with_events(|events, _| { events.listen(record_redirect); })
+#   .with_middleware(move |config, _| { config.append(middleware); })
+    .create();
+# use laravel::testing::MakesHttpRequests;
+# tokio::runtime::Runtime::new()?.block_on(async {
+#     app.get("/old").await.assert_status(301);
+# });
+# Ok(())
+# }
+```
+
+- `RouteWasHit` contains the resolved `route`, original source pattern in `missing_url`, and effective redirect `status_code`.
+- `RedirectNotFound` contains the encoded path and raw query in `request`. It fires when an eligible lookup has no usable redirect, including a blocked external destination or detected loop.
+- Ineligible responses and unsafe methods dispatch neither event. Storage/provider errors propagate and do not dispatch a miss.
+- Listener errors propagate through the framework's error handler; they are not swallowed.
+- Use `laravel::event::fake()` with `assert_dispatched_where` in `#[laravel::test]` application tests to inspect event payloads without running listeners.
 
 ## External destinations and loops
 

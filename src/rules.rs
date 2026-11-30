@@ -4,11 +4,13 @@ use laravel::http::StatusCode;
 use regex::Regex;
 use url::Url;
 
-use crate::{Error, target_url};
+use crate::Error;
+use crate::middleware::target_url;
 
 /// A path pattern and a redirect target template. Matching is case-sensitive and encoded.
 #[derive(Debug, Clone)]
 pub struct RedirectRule {
+    source: String,
     pattern: Regex,
     target: String,
     status: StatusCode,
@@ -17,7 +19,7 @@ pub struct RedirectRule {
 
 impl RedirectRule {
     /// Create a permanent redirect. Parameters use `{name}`, optional trailing segments
-    /// use `/{name?}`, and a terminal `*` captures the remaining path as `{wildcard}`.
+    /// use `/{name?}`, and `*` captures a path (including slashes) as `{wildcard}`.
     /// Parameters may be embedded in a segment, for example `{id}-{slug}`.
     ///
     /// # Errors
@@ -50,10 +52,10 @@ impl RedirectRule {
                 add_parameter(name, &mut parameters).map_err(|_| invalid())?;
                 expression.push_str(&format!("(?P<{name}>[^/]+?)"));
                 rest = &after[end + 1..];
-            } else if rest == "*" && !optional {
+            } else if rest.starts_with('*') && !optional {
                 add_parameter("wildcard", &mut parameters).map_err(|_| invalid())?;
                 expression.push_str("(?P<wildcard>.*)");
-                rest = "";
+                rest = &rest[1..];
             } else {
                 let character = rest.chars().next().ok_or_else(invalid)?;
                 if optional || matches!(character, '{' | '}' | '*' | '?' | '#' | '\\') {
@@ -90,6 +92,7 @@ impl RedirectRule {
             }
         }
         Ok(Self {
+            source: source.to_owned(),
             pattern,
             target: target.to_owned(),
             status: StatusCode::MOVED_PERMANENTLY,
@@ -177,8 +180,11 @@ impl RedirectRules {
         origin: &Url,
         path: &str,
         query: Option<&str>,
-    ) -> Option<(String, StatusCode)> {
-        let first = self.0.iter().find_map(|rule| rule.apply(path, query))?;
+    ) -> Option<(String, StatusCode, &str)> {
+        let (first, source) = self.0.iter().find_map(|rule| {
+            rule.apply(path, query)
+                .map(|resolved| (resolved, rule.source.as_str()))
+        })?;
         let mut current = origin.clone();
         current.set_path(path);
         current.set_query(query);
@@ -192,7 +198,7 @@ impl RedirectRules {
             let mut target = target_url(origin, &next).ok()?;
             target.set_fragment(None);
             if target.origin() != origin.origin() {
-                return Some(first);
+                return Some((first.0, first.1, source));
             }
             if !seen.insert(target.clone()) {
                 return None;
@@ -203,7 +209,7 @@ impl RedirectRules {
                 .find_map(|rule| rule.apply(target.path(), target.query()))
             {
                 Some((location, _)) => next = location,
-                None => return Some(first),
+                None => return Some((first.0, first.1, source)),
             }
         }
         None
