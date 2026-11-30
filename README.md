@@ -1,27 +1,13 @@
-# {{description}}
+# Redirect missing pages in your Rust application
 
-[![Latest version on crates.io](https://img.shields.io/crates/v/{{crate_name}}.svg?style=flat-square)](https://crates.io/crates/{{crate_name}})
-[![Tests](https://img.shields.io/github/actions/workflow/status/{{owner}}/{{repository}}/ci.yml?branch=main&style=flat-square)](https://github.com/{{owner}}/{{repository}}/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/{{owner}}/{{repository}}/blob/main/LICENSE.md)
-[![Total downloads](https://img.shields.io/crates/d/{{crate_name}}.svg?style=flat-square)](https://crates.io/crates/{{crate_name}})
+[![Tests](https://img.shields.io/github/actions/workflow/status/spatie/laravel-missing-page-redirector-rust/ci.yml?branch=main&style=flat-square)](https://github.com/spatie/laravel-missing-page-redirector-rust/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/spatie/laravel-missing-page-redirector-rust/blob/main/LICENSE.md)
 
-<!--delete-->
----
-Use this template to create a Rust package:
+Recover old URLs after your application returns a missing-page response. Existing pages keep working, even when a redirect rule matches their path.
 
-1. Press the "Use this template" button to create a new repository with this skeleton's contents.
-2. Run `python3 configure.py` (Windows: `py -3 configure.py`) to replace the placeholders and remove the template-only files.
-3. Have fun creating your package.
-
-Requires Python 3.11+ for configuration and [Rust](https://rustup.rs/) 1.89+ for the library. See [SKELETON.md](SKELETON.md) for template maintenance and non-interactive use.
-
----
-<!--/delete-->
-{{description}}
+This is a private package with publishing disabled. Keep this repository and its framework integration private until disclosure is authorized. It depends on the real `laravel-rust =0.1.0` framework and requires Rust 1.99 or newer.
 
 ## Support us
-
-[<img src="https://spatie.be/github-ad-image/{{repository}}.jpg" alt="Support Spatie's open source work" width="419px" />](https://spatie.be/github-ad-click/{{repository}})
 
 We invest a lot of resources into creating [best in class open source packages](https://spatie.be/open-source). You can support us by [buying one of our paid products](https://spatie.be/open-source/support-us).
 
@@ -29,28 +15,46 @@ We highly appreciate you sending us a postcard from your hometown, mentioning wh
 
 ## Installation
 
-Requires Rust 1.89 or newer. Once the crate is published:
-
-```sh
-cargo add {{crate_name}}
-```
-
-Before publication, use a path dependency from a neighboring application:
+Use a local path dependency from a neighboring application:
 
 ```toml
 [dependencies]
-{{crate_name}} = { path = "../{{repository}}" }
+spatie-missing-page-redirector = { path = "../laravel-missing-page-redirector-rust" }
 ```
 
 ## Usage
 
 ```rust
-use {{crate_import}}::greet;
+use laravel::Application;
+use spatie_missing_page_redirector::{RedirectRule, RedirectRules, RedirectsMissingPages};
+# use laravel::testing::MakesHttpRequests;
+# use laravel::config::Env;
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
 
-assert_eq!(greet("Freek"), "Hello, Freek!");
+let rules = RedirectRules::new([
+    RedirectRule::new("/old-article", "/42-current-article")?,
+    RedirectRule::new("/archive/*", "/articles/{wildcard}")?,
+]);
+let redirector = RedirectsMissingPages::new(rules, "https://example.com")?;
+
+let app = Application::configure()
+#   .replace_env(Env::default())
+    .with_middleware(move |middleware, _| {
+        middleware.append(redirector);
+    })
+    .create();
+
+# tokio::runtime::Runtime::new()?.block_on(async {
+#     app.get("/old-article").await.assert_status(301)
+#         .assert_header("location", "/42-current-article");
+# });
+# Ok(())
+# }
 ```
 
-See the [usage guide](https://github.com/{{owner}}/{{repository}}/blob/main/docs/usage.md).
+Append the middleware globally so it sees missing routes. It only handles GET and HEAD responses with status 404. The first matching rule wins; the default redirect status is 301. Incoming queries are discarded unless the rule uses `.preserve_query(true)`. Paths and captured values remain percent-encoded.
+
+Implement `Redirector` to load rules from application data on each missing request. See the [usage guide](docs/usage.md) for providers, patterns, external redirects and loop protection.
 
 ## Testing
 
@@ -59,27 +63,27 @@ cargo test --locked --all-targets --all-features
 cargo test --locked --doc --all-features
 ```
 
-See [all quality checks](https://github.com/{{owner}}/{{repository}}/blob/main/docs/testing.md). The README and Markdown guides are tested by rustdoc, including setup on hidden `# ` lines.
+See [all quality checks](https://github.com/spatie/laravel-missing-page-redirector-rust/blob/main/docs/testing.md). The README and Markdown guides are tested by rustdoc, including setup on hidden `# ` lines.
 
 ## Changelog
 
-See [CHANGELOG.md](https://github.com/{{owner}}/{{repository}}/blob/main/CHANGELOG.md).
+See [CHANGELOG.md](https://github.com/spatie/laravel-missing-page-redirector-rust/blob/main/CHANGELOG.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](https://github.com/{{owner}}/{{repository}}/blob/main/CONTRIBUTING.md) and the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/).
+See [CONTRIBUTING.md](https://github.com/spatie/laravel-missing-page-redirector-rust/blob/main/CONTRIBUTING.md) and the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/).
 
 Using an AI coding agent? Load Apollo's [rust-best-practices skill](https://github.com/apollographql/skills/tree/main/skills/rust-best-practices) when writing or reviewing code in this package.
 
 ## Security Vulnerabilities
 
-Report vulnerabilities privately using the instructions in [SECURITY.md](https://github.com/{{owner}}/{{repository}}/blob/main/SECURITY.md).
+Report vulnerabilities privately using the instructions in [SECURITY.md](https://github.com/spatie/laravel-missing-page-redirector-rust/blob/main/SECURITY.md).
 
 ## Credits
 
-- [{{author_name}}](https://github.com/{{author_username}})
-- [All contributors](https://github.com/{{owner}}/{{repository}}/graphs/contributors)
+- [Freek Van der Herten](https://github.com/freekmurze)
+- [All contributors](https://github.com/spatie/laravel-missing-page-redirector-rust/graphs/contributors)
 
 ## License
 
-The MIT License (MIT). See [LICENSE.md](https://github.com/{{owner}}/{{repository}}/blob/main/LICENSE.md).
+The MIT License (MIT). See [LICENSE.md](https://github.com/spatie/laravel-missing-page-redirector-rust/blob/main/LICENSE.md).
