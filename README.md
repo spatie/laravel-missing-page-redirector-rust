@@ -19,7 +19,7 @@ Use a local path dependency from a neighboring application:
 
 ```toml
 [dependencies]
-spatie-missing-page-redirector = { path = "../laravel-missing-page-redirector-rust" }
+spatie-laravel-missing-page-redirector = { path = "../laravel-missing-page-redirector-rust" }
 ```
 
 ## Usage
@@ -52,9 +52,9 @@ let app = Application::configure()
 # }
 ```
 
-Append the middleware globally so it sees missing routes. It only handles GET and HEAD responses with status 404. The first matching rule wins; the default redirect status is 301. Incoming queries are discarded unless the rule uses `.preserve_query(true)`. Paths and captured values remain percent-encoded.
+Append the middleware globally so it sees missing routes. By default it handles GET and HEAD responses with status 404. A native `Config` section can select other response statuses, permit every status, or disable redirects. Unsafe methods never redirect. The first matching rule wins; the default redirect status is 301. Incoming queries are discarded unless the rule uses `.preserve_query(true)`. Paths and captured values remain percent-encoded.
 
-Implement `Redirector` to load rules from application data on each missing request. See the [usage guide](docs/usage.md) for providers, patterns, external redirects and loop protection.
+Use `ConfigurationRedirector` for rules in typed application config, or implement `Redirector` to load rules from application data on each eligible request. Native `RouteWasHit` and `RedirectNotFound` events let application listeners react to outcomes. See the [usage guide](docs/usage.md) for configuration, events, patterns, external redirects and loop protection.
 
 ## Testing
 
