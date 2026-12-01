@@ -23,31 +23,38 @@ let rules = RedirectRules::new([
 # }
 ```
 
-Rules match the original percent-encoded path, case-sensitively. The first matching rule wins. Trailing slashes are significant. A named parameter matches one nonempty segment; names start with an ASCII letter and contain only letters, numbers and underscores. One `*` matches a path, including slashes, as `{wildcard}`. It can precede a literal suffix, for example `/archive/*/edit`. A pattern such as `/old/{one?}/{two?}` accepts zero, one or two trailing segments. Missing parameters remove their preceding slash in the target.
-
-Targets are root-relative paths or absolute HTTP(S) URLs. Encode spaces, non-ASCII path characters, and literal braces before constructing a rule. Captures are inserted once, without decoding or re-encoding. Parameters cannot change an absolute target's origin. Constructors return typed errors for invalid patterns, unknown parameters, invalid targets or unsupported statuses. Redirect status can be 301, 302, 303, 307 or 308.
-
-Source patterns never include queries. Incoming query strings are dropped by default. `preserve_query(true)` copies the original query bytes, including repeated keys, only when the target has no query. A configured target query always wins; fragments stay after the query.
+- Rules match the original percent-encoded path, case-sensitively. The first matching rule wins. Trailing slashes are significant.
+- A named parameter matches one nonempty segment. Names start with an ASCII letter and contain only letters, numbers and underscores.
+- One `*` captures a path, including slashes, as `{wildcard}`. It can precede a literal suffix, such as `/archive/*/edit`.
+- `/old/{one?}/{two?}` accepts zero, one or two trailing segments. Missing parameters remove their preceding slash in the target.
+- Targets are root-relative paths or absolute HTTP(S) URLs. Encode spaces, non-ASCII characters and literal braces before constructing a rule.
+- Captures are inserted once, without decoding or re-encoding. Parameters cannot change an absolute target's origin.
+- Redirect status can be 301, 302, 303, 307 or 308. The default is 301.
+- Source patterns never include queries. Incoming queries are dropped by default. `preserve_query(true)` retains their bytes, including repeated keys, only when the target has no query. A configured query always wins; fragments stay after the query.
+- Cloning `RedirectRules` shares immutable rules rather than copying every pattern.
 
 ## Application configuration
 
-Register a native typed section in the application's configuration hook. `ConfigurationRedirector` reads its ordered rules; a custom `Redirector` can still use the same response-status policy.
+- Register `service_provider()` to load environment-backed defaults through package-tools.
+- Override rules in `with_config`. `ConfigurationRedirector` reads them after each eligible response.
+- A custom `Redirector` uses the same response-status policy.
 
 ```rust
 use laravel::Application;
 use spatie_missing_page_redirector::{
     Config, ConfigurationRedirector, RedirectRule, RedirectRules, RedirectsMissingPages,
+    service_provider,
 };
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
+let rules = RedirectRules::new([RedirectRule::new("/old", "/new")?]);
 let redirector = RedirectsMissingPages::new(ConfigurationRedirector, "https://example.com")?;
 let app = Application::configure()
 #   .replace_env(laravel::config::Env::default())
-    .with_config(|config, env| {
+    .with_providers(|providers| { providers.add(service_provider()); })
+    .with_config(move |config, _| {
         config.set(Config {
-            redirects: RedirectRules::new([
-                RedirectRule::new("/old", "/new").expect("valid redirect rule"),
-            ]),
-            ..Config::from_env(env)
+            redirects: rules,
+            ..config.section::<Config>().clone()
         });
     })
     .with_middleware(move |middleware, _| { middleware.append(redirector); })
@@ -66,13 +73,16 @@ let app = Application::configure()
 - `redirects` defaults to an empty ordered rule set. Configure rules in code; the environment selects policy, not executable provider types.
 - Invalid environment values fail native application validation at startup.
 
-Without a config section, middleware using static rules or a custom redirector retains the default 404-only policy. `ConfigurationRedirector` requires its section; missing configuration is an error rather than an empty rule set. Both policies always leave methods other than GET and HEAD untouched.
+- Without a config section, static rules and custom providers retain the default 404-only policy.
+- `ConfigurationRedirector` requires its section. Register the provider or set `Config::from_env(env)` explicitly. Missing configuration returns `Error::MissingConfiguration` through the framework error handler.
+- Methods other than GET and HEAD never redirect, regardless of configuration.
 
 ## Dynamic providers
 
-The framework calls the provider only after an eligible GET or HEAD response. Perform asynchronous repository queries here so edits take effect without restarting the application. Return a slug rule first when an old article slug exists; otherwise build rules from the current redirect rows. Keep the rule anchored to the full path so `/old-slug/extra` cannot redirect as `/old-slug`.
-
-This executable example uses a small in-memory repository. An application can replace the lookup with an awaited database query without changing the middleware.
+- The framework calls the provider only after an eligible GET or HEAD response. Query application data here so edits take effect without restarting the application.
+- Return a slug rule first when an old article slug exists; otherwise build rules from current redirect rows.
+- Keep rules anchored to the full path so `/old-slug/extra` cannot redirect as `/old-slug`.
+- This example uses in-memory data. Replace the lookup with an awaited database query without changing the middleware.
 
 ```rust
 use spatie_missing_page_redirector::{
@@ -116,11 +126,13 @@ let app = laravel::Application::configure()
 # }
 ```
 
-`RedirectRequest::path()` and `query()` contain no request headers, body or trusted origin. Provider errors go to the framework's error handler rather than becoming silent misses. No database models or service provider registration are required.
+- `RedirectRequest::path()` and `query()` contain no request headers, body or trusted origin.
+- Provider errors go to the framework's error handler rather than becoming silent misses.
+- No database models are required. Register `service_provider()` only if you want environment-backed policy defaults.
 
 ## Events
 
-Register native listeners with the application's `with_events` hook:
+- Register native listeners with the application's `with_events` hook:
 
 ```rust
 use laravel::event::Event;
@@ -171,8 +183,19 @@ let redirector = RedirectsMissingPages::new(rules, "https://example.com")?
 # }
 ```
 
-Without the explicit allowlist entry an external target leaves the 404 intact. Origins include scheme and port. An incoming Host, Forwarded or X-Forwarded-Host header never authorizes an external redirect. Configure the framework's trusted-host middleware as well; this package does not replace it. Treat database rules as trusted administrator configuration, not as arbitrary user-submitted URLs.
+- Without an allowlist entry an external target leaves the original response intact. Origins include scheme and port.
+- Incoming Host, Forwarded and X-Forwarded-Host headers never authorize external redirects. Configure the framework's trusted-host middleware too; this package does not replace it.
+- Treat database rules as trusted administrator configuration, not arbitrary user-submitted URLs.
+- Self-redirects are suppressed, including normalized dot segments, fragments and canonical absolute URLs.
+- The middleware checks up to 32 same-origin hops to reject cycles and nonterminating wildcard expansions. Locations longer than 8192 bytes are rejected, including during this check.
+- The check uses only the returned rule set, without HTTP requests. The actual redirect retains its first-hop status and location. Remove stale rules; a conflict can be rejected even if an intermediate path has a working route.
+- Cycles split between request-dependent rule sets or external sites cannot be detected. The middleware neither queries other provider states nor fetches external sites.
+- An unsafe target rejected after capture substitution leaves the original response intact.
 
-The middleware suppresses self-redirects, including normalized dot segments, fragments and canonical absolute URLs. It walks up to 32 same-origin hops in the returned rule set to reject cycles and nonterminating wildcard expansions. Locations longer than 8192 bytes are rejected, including during the walk, to bound wildcard growth. This is a conservative configuration check, not internal HTTP dispatch; the actual redirect retains its first-hop status and location. Conflicting rules can therefore be rejected even if an intermediate path has a working route. Remove stale rules rather than rely on that conflict.
+## Errors
 
-Only rules returned for the current request can be inspected. Keep a provider's full redirect graph consistent; cycles split between request-dependent rule sets or external sites cannot be detected without fetching those sites or querying other provider states. The middleware performs neither operation. An unsafe target rejected after capture substitution also leaves the original 404 intact.
+- Rule and middleware constructors return this crate's `Error`. Use `?` or match the variants when configuration comes from user input.
+- `InvalidRule` contains a malformed pattern or a target with invalid parameter references. `InvalidTarget` contains an unsafe destination.
+- `InvalidStatus` contains the unsupported HTTP status. `InvalidOrigin` contains an invalid canonical or external origin.
+- `MissingConfiguration` means `ConfigurationRedirector` has no `Config` section. Register `service_provider()` or set the section explicitly.
+- Provider and event-listener failures propagate as `laravel::Error`, not redirect misses. Wrapped configuration errors remain available through `downcast_ref::<Error>()`.

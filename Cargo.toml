@@ -19,6 +19,7 @@ name = "spatie_missing_page_redirector"
 [dependencies]
 laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false }
 regex = "1"
+spatie-laravel-package-tools = { git = "https://github.com/spatie/laravel-package-tools-rust", rev = "f6bd3392e3376617a7835b898d9b4daeae54bf55" }
 thiserror = "2"
 url = "2"
 
@@ -29,6 +30,12 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 unsafe_code = "forbid"
 missing_docs = "warn"
 missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Providers use the same async signature for storage-backed and in-memory rules.
+unused_async_trait_impl = "allow"
 
 [profile.release]
 lto = "thin"

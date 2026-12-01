@@ -5,9 +5,9 @@ use std::str::FromStr;
 use laravel::config::{Env, Section};
 use laravel::http::StatusCode;
 
-use crate::{RedirectRequest, RedirectRules, Redirector};
+use crate::{Error, RedirectRequest, RedirectRules, Redirector};
 
-/// Install with `config.set(Config::from_env(env))` in `with_config`.
+/// Install with [`crate::service_provider`] or set explicitly in `with_config`.
 /// Middleware placement and the canonical origin remain explicit application choices.
 #[derive(Debug, Clone, Section)]
 pub struct Config {
@@ -64,8 +64,6 @@ impl Redirector for ConfigurationRedirector {
         laravel::config()
             .get::<Config>()
             .map(|config| config.redirects.clone())
-            .ok_or_else(|| {
-                std::io::Error::other("missing-page redirector Config section is not set").into()
-            })
+            .ok_or_else(|| Error::MissingConfiguration.into())
     }
 }

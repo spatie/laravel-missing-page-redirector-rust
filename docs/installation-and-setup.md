@@ -3,16 +3,17 @@ title: Installation
 weight: 3
 ---
 
-Requires Rust 1.99 or newer and the real `laravel-rust =0.1.0`. This private crate has `publish = false`; do not publish it or its docs. Install Rust using [rustup](https://rustup.rs/).
-
-Use a local path dependency:
+1. Install Rust 1.99 or newer using [rustup](https://rustup.rs/).
+2. Add the package and framework dependencies. The package is not published to crates.io:
 
 ```toml
 [dependencies]
-spatie-laravel-missing-page-redirector = { path = "../laravel-missing-page-redirector-rust" }
+spatie-laravel-missing-page-redirector = { git = "https://github.com/spatie/laravel-missing-page-redirector-rust" }
 laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false }
 ```
 
-Register the middleware with `Application::configure().with_middleware(...)` as shown in the README. Append it globally, not to a route or route group, because an unmatched URL never enters a route's middleware. Configure a canonical HTTP(S) origin such as `https://example.com`, without a base path, credentials, query or fragment.
-
-The Rust import stays `spatie_missing_page_redirector`. Middleware order and allowed origins belong to the application; the package does not install middleware through a service provider. For environment-backed response eligibility and config-based rules, register the native section as shown in the [usage guide](usage.md#application-configuration).
+3. Commit `Cargo.lock` to pin the Git revisions. For local development, you can replace the Git dependency with `path = "../laravel-missing-page-redirector-rust"`.
+4. Import the package as `spatie_missing_page_redirector` and add `service_provider()` through `with_providers`. It registers environment-backed configuration defaults with package-tools.
+5. Append `RedirectsMissingPages` globally in `with_middleware`, as shown in the README. Unmatched URLs never enter route middleware.
+6. Configure a canonical HTTP(S) origin such as `https://example.com`, without a base path, credentials, query or fragment. Middleware order and allowed origins belong to the application; the provider never installs middleware.
+7. Set rules in [application configuration](usage.md#application-configuration), pass static rules directly, or implement a dynamic provider.

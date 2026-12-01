@@ -8,7 +8,7 @@ use laravel::config::Env;
 use laravel::http::{Method, Response, StatusCode};
 use laravel::testing::MakesHttpRequests;
 use spatie_missing_page_redirector::{
-    RedirectRequest, RedirectRule, RedirectRules, Redirector, RedirectsMissingPages,
+    Error, RedirectRequest, RedirectRule, RedirectRules, Redirector, RedirectsMissingPages,
 };
 
 fn app(provider: impl Redirector) -> Application {
@@ -259,6 +259,8 @@ async fn provider_observes_updated_post_slugs_and_redirect_rows_after_startup() 
 async fn external_redirects_require_explicit_origins_not_an_incoming_host() {
     let configured = rules(&[
         ("/old", "https://attacker.test/new?fixed=1"),
+        ("/insecure", "http://attacker.test/new"),
+        ("/other-port", "https://attacker.test:8443/new"),
         ("/local", "/new"),
     ]);
     let app = app(configured.clone());
@@ -274,13 +276,15 @@ async fn external_redirects_require_explicit_origins_not_an_incoming_host() {
     let app = application(
         RedirectsMissingPages::new(configured, "https://example.com")
             .unwrap()
-            .allow_external_origin("https://attacker.test")
+            .allow_external_origin("https://ATTACKER.test:443")
             .unwrap(),
     );
     app.get("/old")
         .await
         .assert_status(301)
         .assert_header("location", "https://attacker.test/new?fixed=1");
+    app.get("/insecure").await.assert_not_found();
+    app.get("/other-port").await.assert_not_found();
 }
 
 #[tokio::test]
@@ -336,7 +340,11 @@ fn rejects_unsafe_targets_malformed_patterns_and_non_redirect_statuses() {
         "/new\r\nLocation:evil",
         "relative/path",
     ] {
-        assert!(RedirectRule::new("/old", target).is_err(), "{target}");
+        let result = RedirectRule::new("/old", target);
+        assert!(
+            matches!(result, Err(Error::InvalidTarget(_))),
+            "{target}: {result:?}"
+        );
     }
     for (source, target) in [
         ("/old/{id}", "https://{id}.test/new"),
@@ -345,19 +353,20 @@ fn rejects_unsafe_targets_malformed_patterns_and_non_redirect_statuses() {
         ("/old/{id?}/required", "/new"),
         ("/old/*/*", "/new"),
     ] {
+        let result = RedirectRule::new(source, target);
         assert!(
-            RedirectRule::new(source, target).is_err(),
-            "{source} -> {target}"
+            matches!(result, Err(Error::InvalidRule(_))),
+            "{source} -> {target}: {result:?}"
         );
     }
-    assert!(
+    assert!(matches!(
         RedirectRule::new("/old", "/new")
             .unwrap()
-            .status(StatusCode::OK)
-            .is_err()
-    );
-    assert!(
-        RedirectsMissingPages::new(RedirectRules::default(), "https://example.com/subpath")
-            .is_err()
-    );
+            .status(StatusCode::OK),
+        Err(Error::InvalidStatus(StatusCode::OK))
+    ));
+    assert!(matches!(
+        RedirectsMissingPages::new(RedirectRules::default(), "https://example.com/subpath"),
+        Err(Error::InvalidOrigin(_))
+    ));
 }
