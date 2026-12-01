@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use laravel::Application;
-use laravel::config::Env;
 use laravel::http::{Method, Response, StatusCode};
 use laravel::testing::MakesHttpRequests;
 use spatie_missing_page_redirector::{
@@ -17,7 +16,7 @@ fn app(provider: impl Redirector) -> Application {
 
 fn application(middleware: impl laravel::http::Middleware) -> Application {
     Application::configure()
-        .replace_env(Env::default())
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_routing(|routing, _| {
             routing.routes(|routes| {
                 routes.get("/existing", || async { "real route" });

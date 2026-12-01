@@ -3,6 +3,8 @@ title: Testing
 weight: 5
 ---
 
+Create integration applications with `Application::configure().for_testing(env!("CARGO_MANIFEST_DIR"))`. It supplies isolated test defaults, including an application key and in-memory sessions and cache. Add scenario settings with `with_env` or `with_envs`, not `replace_env`, which discards those defaults.
+
 - Run these checks from the package directory:
 
 ```sh
@@ -17,7 +19,7 @@ cargo package --locked --list --allow-dirty
 - Set `RUSTFLAGS` and `RUSTDOCFLAGS` to `-D warnings`, as CI does. In POSIX shells, prefix commands with `RUSTFLAGS='-D warnings' RUSTDOCFLAGS='-D warnings'`. In PowerShell, set `$env:RUSTFLAGS = '-D warnings'` and `$env:RUSTDOCFLAGS = '-D warnings'` first.
 - Clippy's `all` and `pedantic` groups are enabled. In-memory providers may use the same async trait signature as storage-backed providers without an artificial await.
 - The README and every Markdown guide participate in rustdoc tests. Setup lines prefixed with `# ` compile and execute but are hidden in rustdoc. Assertions check the examples' results.
-- The package inventory command lists distributable files. Version 0.1.0 and package-tools 0.1.0 are published on crates.io; `cargo package --locked` verifies a registry archive without publishing it.
+- The package inventory command lists distributable files. `cargo package --locked` verifies a registry archive without publishing it.
 - Check the minimum supported Rust version:
 
 ```sh

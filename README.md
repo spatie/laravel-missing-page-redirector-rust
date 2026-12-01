@@ -8,7 +8,6 @@ use spatie_missing_page_redirector::{
     RedirectRule, RedirectRules, RedirectsMissingPages, service_provider,
 };
 # use laravel::testing::MakesHttpRequests;
-# use laravel::config::Env;
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let rules = RedirectRules::new([
     RedirectRule::new("/old-article", "/42-current-article")?,
@@ -17,7 +16,7 @@ let rules = RedirectRules::new([
 let redirector = RedirectsMissingPages::new(rules, "https://example.com")?;
 
 let app = Application::configure()
-#   .replace_env(Env::default())
+#   .for_testing(env!("CARGO_MANIFEST_DIR"))
     .with_providers(|providers| { providers.add(service_provider()); })
     .with_middleware(move |middleware, _| {
         middleware.append(redirector);
@@ -50,6 +49,8 @@ cargo add spatie-laravel-missing-page-redirector
 ```
 
 ## Testing
+
+Create integration applications with `Application::configure().for_testing(...)`. Add scenario settings with `with_env` or `with_envs`; `replace_env` would discard the isolated test defaults.
 
 ```sh
 cargo test --locked --all-targets --all-features
