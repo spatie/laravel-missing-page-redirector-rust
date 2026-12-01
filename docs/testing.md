@@ -3,7 +3,7 @@ title: Testing
 weight: 5
 ---
 
-Run these checks from the package directory:
+- Run these checks from the package directory:
 
 ```sh
 cargo fmt --all -- --check
@@ -11,14 +11,14 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets --all-features
 cargo test --locked --doc --all-features
 cargo doc --locked --no-deps --all-features
-cargo package --locked --allow-dirty
+cargo package --locked --list --allow-dirty
 ```
 
-Set `RUSTDOCFLAGS` to `-D warnings` when running the documentation commands. In POSIX shells, prefix each command with `RUSTDOCFLAGS='-D warnings'`. In PowerShell, first run `$env:RUSTDOCFLAGS = '-D warnings'`.
-
-README.md and all Markdown pages in docs/ participate in rustdoc tests. Setup lines prefixed with `# ` compile and execute but are hidden in rendered rustdoc. Assertions check the examples' results.
-
-Check the minimum supported Rust version:
+- Set `RUSTFLAGS` and `RUSTDOCFLAGS` to `-D warnings`, as CI does. In POSIX shells, prefix commands with `RUSTFLAGS='-D warnings' RUSTDOCFLAGS='-D warnings'`. In PowerShell, set `$env:RUSTFLAGS = '-D warnings'` and `$env:RUSTDOCFLAGS = '-D warnings'` first.
+- Clippy's `all` and `pedantic` groups are enabled. In-memory providers may use the same async trait signature as storage-backed providers without an artificial await.
+- The README and every Markdown guide participate in rustdoc tests. Setup lines prefixed with `# ` compile and execute but are hidden in rustdoc. Assertions check the examples' results.
+- The package inventory command lists distributable files. A standalone crates.io tarball cannot be verified while package-tools is an unpublished Git dependency. Builds and tests use the pinned Git revision; nothing is published.
+- Check the minimum supported Rust version:
 
 ```sh
 rustup toolchain install 1.99.0 --profile minimal
@@ -26,13 +26,14 @@ cargo +1.99.0 test --locked --all-targets --all-features
 cargo +1.99.0 test --locked --doc --all-features
 ```
 
-Check security advisories:
+- Check security advisories:
 
 ```sh
 cargo install cargo-audit --locked
-cargo audit
+cargo audit --deny warnings
 ```
 
-CI runs stable checks on Linux, macOS and Windows, and the MSRV and audit checks on Linux. An audit requires access to the RustSec advisory database.
-
-Integration tests send requests through the real framework HTTP kernel. They cover route precedence, handler and router 404s, provider failures, changing provider data, safe methods, status codes, path captures, encoded paths, raw queries, explicit external origins and loop rejection. Native `#[laravel::test]` application tests cover environment-backed config, response-status filtering, disabling lookup, hit/miss event payloads, event fakes and listener errors. The changing-data fixture is in memory; it is not a database integration test or production-data check. Packaging verifies the distributable locally and does not publish anything.
+- CI runs stable checks on Linux, macOS and Windows, and MSRV and audit checks on Linux. Auditing requires access to the RustSec advisory database.
+- Integration tests use the framework HTTP kernel to cover precedence, 404s, safe methods, captures, query handling, external origins, loop rejection and provider failures.
+- Native application tests cover package-provider defaults, application overrides, environment validation, response policies, hit/miss events and listener failures.
+- The changing-data fixture is in memory, not a database integration or production-data check.

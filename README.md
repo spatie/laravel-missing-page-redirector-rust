@@ -3,9 +3,9 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/spatie/laravel-missing-page-redirector-rust/ci.yml?branch=main&style=flat-square)](https://github.com/spatie/laravel-missing-page-redirector-rust/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/spatie/laravel-missing-page-redirector-rust/blob/main/LICENSE.md)
 
-Recover old URLs after your application returns a missing-page response. Existing pages keep working, even when a redirect rule matches their path.
-
-This is a private package with publishing disabled. Keep this repository and its framework integration private until disclosure is authorized. It depends on the real `laravel-rust =0.1.0` framework and requires Rust 1.99 or newer.
+- Recover old URLs after your application returns a missing-page response.
+- Keep existing pages intact, even when a redirect rule matches their path.
+- Load static rules, typed configuration, or current application data.
 
 ## Support us
 
@@ -15,18 +15,24 @@ We highly appreciate you sending us a postcard from your hometown, mentioning wh
 
 ## Installation
 
-Use a local path dependency from a neighboring application:
+- Requires Rust 1.99 or newer and `laravel-rust` 0.1.0.
+- This crate is not published to crates.io. Add a Git dependency and commit your lockfile:
 
 ```toml
 [dependencies]
-spatie-laravel-missing-page-redirector = { path = "../laravel-missing-page-redirector-rust" }
+spatie-laravel-missing-page-redirector = { git = "https://github.com/spatie/laravel-missing-page-redirector-rust" }
+laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false }
 ```
+
+- The Rust import is `spatie_missing_page_redirector`.
 
 ## Usage
 
 ```rust
 use laravel::Application;
-use spatie_missing_page_redirector::{RedirectRule, RedirectRules, RedirectsMissingPages};
+use spatie_missing_page_redirector::{
+    RedirectRule, RedirectRules, RedirectsMissingPages, service_provider,
+};
 # use laravel::testing::MakesHttpRequests;
 # use laravel::config::Env;
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -39,6 +45,7 @@ let redirector = RedirectsMissingPages::new(rules, "https://example.com")?;
 
 let app = Application::configure()
 #   .replace_env(Env::default())
+    .with_providers(|providers| { providers.add(service_provider()); })
     .with_middleware(move |middleware, _| {
         middleware.append(redirector);
     })
@@ -52,9 +59,13 @@ let app = Application::configure()
 # }
 ```
 
-Append the middleware globally so it sees missing routes. By default it handles GET and HEAD responses with status 404. A native `Config` section can select other response statuses, permit every status, or disable redirects. Unsafe methods never redirect. The first matching rule wins; the default redirect status is 301. Incoming queries are discarded unless the rule uses `.preserve_query(true)`. Paths and captured values remain percent-encoded.
-
-Use `ConfigurationRedirector` for rules in typed application config, or implement `Redirector` to load rules from application data on each eligible request. Native `RouteWasHit` and `RedirectNotFound` events let application listeners react to outcomes. See the [usage guide](docs/usage.md) for configuration, events, patterns, external redirects and loop protection.
+- Append the middleware globally so it sees missing routes. By default only GET and HEAD responses with status 404 can redirect.
+- Register `service_provider()` for environment-backed `Config` defaults through package-tools. Your application can override these defaults in `with_config`.
+- The first matching rule wins. Redirects use status 301 unless the rule sets another redirect status.
+- Incoming queries are discarded unless the rule uses `.preserve_query(true)`. Paths and captured values remain percent-encoded.
+- Use `ConfigurationRedirector` for typed config rules, or implement `Redirector` for current application data.
+- Listen for native `RouteWasHit` and `RedirectNotFound` events to record outcomes.
+- Read the [usage guide](docs/usage.md) for configuration, patterns, errors, external destinations and loop protection.
 
 ## Testing
 
@@ -82,6 +93,7 @@ Report vulnerabilities privately using the instructions in [SECURITY.md](https:/
 ## Credits
 
 - [Freek Van der Herten](https://github.com/freekmurze)
+- [Original package contributors](https://github.com/spatie/laravel-missing-page-redirector/graphs/contributors)
 - [All contributors](https://github.com/spatie/laravel-missing-page-redirector-rust/graphs/contributors)
 
 ## License

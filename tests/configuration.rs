@@ -7,13 +7,17 @@ use laravel::http::{Response, StatusCode};
 use laravel::testing::MakesHttpRequests;
 use spatie_missing_page_redirector::events::{RedirectNotFound, RouteWasHit};
 use spatie_missing_page_redirector::{
-    Config, ConfigurationRedirector, RedirectRule, RedirectRules, RedirectsMissingPages,
+    Config, ConfigurationRedirector, Error, RedirectRule, RedirectRules, RedirectsMissingPages,
+    service_provider,
 };
 
 fn configured(env: Env) -> Application {
     Application::configure()
         .replace_env(env)
-        .with_config(|config, env| {
+        .with_providers(|providers| {
+            providers.add(service_provider());
+        })
+        .with_config(|config, _| {
             config.set(Config {
                 redirects: RedirectRules::new([
                     RedirectRule::new("/old/{id}", "/new/{id}")
@@ -27,7 +31,7 @@ fn configured(env: Env) -> Application {
                     RedirectRule::new("/cycle", "/cycle").unwrap(),
                     RedirectRule::new("/archive/*/edit", "/new/{wildcard}").unwrap(),
                 ]),
-                ..Config::from_env(env)
+                ..config.section::<Config>().clone()
             });
         })
         .with_routing(|routing, _| {
@@ -185,6 +189,70 @@ async fn wildcard_can_capture_multiple_segments_before_a_literal_suffix(app: App
     app.get("/archive/2020/a-post/view")
         .await
         .assert_not_found();
+}
+
+#[tokio::test]
+async fn application_configuration_overrides_package_defaults_from_the_environment() {
+    let app = Application::configure()
+        .replace_env(Env::from_iter([
+            ("MISSING_PAGE_REDIRECTOR_ENABLED", "false"),
+            ("MISSING_PAGE_REDIRECTOR_STATUS_CODES", "500"),
+        ]))
+        .with_providers(|providers| {
+            providers.add(service_provider());
+        })
+        .with_config(|config, _| {
+            config.set(Config {
+                enabled: true,
+                redirects: RedirectRules::new([
+                    RedirectRule::new("/failure", "/recovered").unwrap(),
+                    RedirectRule::new("/missing", "/recovered").unwrap(),
+                ]),
+                ..config.section::<Config>().clone()
+            });
+        })
+        .with_routing(|routing, _| {
+            routing.routes(|routes| {
+                routes.get("/failure", || async {
+                    Response::new("failed").with_status(StatusCode::INTERNAL_SERVER_ERROR)
+                });
+            });
+        })
+        .with_middleware(|middleware, _| {
+            middleware.append(
+                RedirectsMissingPages::new(ConfigurationRedirector, "https://example.com").unwrap(),
+            );
+        })
+        .create();
+
+    app.get("/failure")
+        .await
+        .assert_status(301)
+        .assert_header("location", "/recovered");
+    app.get("/missing").await.assert_not_found();
+}
+
+#[tokio::test]
+async fn missing_configuration_reaches_the_native_typed_error_handler() {
+    let app = Application::configure()
+        .replace_env(Env::default())
+        .with_errors(|errors, _| {
+            errors.render(|error: &Error, _, status| {
+                matches!(error, Error::MissingConfiguration)
+                    .then(|| Response::new("register the redirector provider").with_status(status))
+            });
+        })
+        .with_middleware(|middleware, _| {
+            middleware.append(
+                RedirectsMissingPages::new(ConfigurationRedirector, "https://example.com").unwrap(),
+            );
+        })
+        .create();
+
+    app.get("/old")
+        .await
+        .assert_internal_server_error()
+        .assert_see("register the redirector provider");
 }
 
 #[laravel::test]
