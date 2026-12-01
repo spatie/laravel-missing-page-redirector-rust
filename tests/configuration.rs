@@ -11,9 +11,10 @@ use spatie_missing_page_redirector::{
     service_provider,
 };
 
-fn configured(env: Env) -> Application {
+fn configured(env: &[(&str, &str)]) -> Application {
     Application::configure()
-        .replace_env(env)
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs(env.iter().copied())
         .with_providers(|providers| {
             providers.add(service_provider());
         })
@@ -54,28 +55,22 @@ fn configured(env: Env) -> Application {
 }
 
 fn defaults() -> Application {
-    configured(Env::default())
+    configured(&[])
 }
 
 fn selected() -> Application {
-    configured(Env::from_iter([(
-        "MISSING_PAGE_REDIRECTOR_STATUS_CODES",
-        "418,500",
-    )]))
+    configured(&[("MISSING_PAGE_REDIRECTOR_STATUS_CODES", "418,500")])
 }
 
 fn all_statuses() -> Application {
-    configured(Env::from_iter([(
-        "MISSING_PAGE_REDIRECTOR_STATUS_CODES",
-        "all",
-    )]))
+    configured(&[("MISSING_PAGE_REDIRECTOR_STATUS_CODES", "all")])
 }
 
 fn disabled() -> Application {
-    configured(Env::from_iter([
+    configured(&[
         ("MISSING_PAGE_REDIRECTOR_ENABLED", "false"),
         ("MISSING_PAGE_REDIRECTOR_STATUS_CODES", "all"),
-    ]))
+    ])
 }
 
 #[laravel::test(app = defaults)]
@@ -194,10 +189,11 @@ async fn wildcard_can_capture_multiple_segments_before_a_literal_suffix(app: App
 #[tokio::test]
 async fn application_configuration_overrides_package_defaults_from_the_environment() {
     let app = Application::configure()
-        .replace_env(Env::from_iter([
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
             ("MISSING_PAGE_REDIRECTOR_ENABLED", "false"),
             ("MISSING_PAGE_REDIRECTOR_STATUS_CODES", "500"),
-        ]))
+        ])
         .with_providers(|providers| {
             providers.add(service_provider());
         })
@@ -235,7 +231,7 @@ async fn application_configuration_overrides_package_defaults_from_the_environme
 #[tokio::test]
 async fn missing_configuration_reaches_the_native_typed_error_handler() {
     let app = Application::configure()
-        .replace_env(Env::default())
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_errors(|errors, _| {
             errors.render(|error: &Error, _, status| {
                 matches!(error, Error::MissingConfiguration)
@@ -270,7 +266,7 @@ fn invalid_environment_values_are_reported_by_native_validation() {
 
 fn listening() -> Application {
     Application::configure()
-        .replace_env(Env::default())
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_events(|events, _| {
             events.listen(|_: Event<RouteWasHit>| async {
                 Err::<(), laravel::Error>(std::io::Error::other("listener failed").into())

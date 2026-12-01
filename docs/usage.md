@@ -49,7 +49,7 @@ use spatie_missing_page_redirector::{
 let rules = RedirectRules::new([RedirectRule::new("/old", "/new")?]);
 let redirector = RedirectsMissingPages::new(ConfigurationRedirector, "https://example.com")?;
 let app = Application::configure()
-#   .replace_env(laravel::config::Env::default())
+#   .for_testing(env!("CARGO_MANIFEST_DIR"))
     .with_providers(|providers| { providers.add(service_provider()); })
     .with_config(move |config, _| {
         config.set(Config {
@@ -113,7 +113,7 @@ impl Redirector for LegacyUrls {
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let redirector = RedirectsMissingPages::new(LegacyUrls, "https://example.com")?;
 let app = laravel::Application::configure()
-#   .replace_env(laravel::config::Env::default())
+#   .for_testing(env!("CARGO_MANIFEST_DIR"))
     .with_middleware(move |middleware, _| { middleware.append(redirector); })
     .create();
 # use laravel::testing::MakesHttpRequests;
@@ -150,7 +150,7 @@ async fn record_redirect(event: Event<RouteWasHit>) {
 #     RedirectRule::new("/old", "/new")?,
 # ]), "https://example.com")?;
 let app = laravel::Application::configure()
-#   .replace_env(laravel::config::Env::default())
+#   .for_testing(env!("CARGO_MANIFEST_DIR"))
     .with_events(|events, _| { events.listen(record_redirect); })
 #   .with_middleware(move |config, _| { config.append(middleware); })
     .create();

@@ -8,7 +8,7 @@ weight: 3
 
 ```toml
 [dependencies]
-spatie-laravel-missing-page-redirector = "0.1.0"
+spatie-laravel-missing-page-redirector = "0.1.1"
 laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false }
 ```
 
