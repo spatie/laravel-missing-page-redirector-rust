@@ -8,8 +8,8 @@ weight: 3
 
 ```toml
 [dependencies]
-spatie-laravel-missing-page-redirector = "0.1.1"
-laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false }
+spatie-laravel-missing-page-redirector = "0.1.2"
+laravel = { package = "laravel-rust", version = ">=0.1.0, <1.0", default-features = false }
 ```
 
 3. Commit `Cargo.lock` to pin resolved versions. For local development, you can replace the registry dependency with `path = "../laravel-missing-page-redirector-rust"`.
