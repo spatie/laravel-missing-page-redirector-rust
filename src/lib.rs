@@ -19,7 +19,7 @@ pub use rules::{RedirectRule, RedirectRules};
 /// origin remain explicit application choices; the provider never installs middleware.
 #[must_use]
 pub fn service_provider() -> impl laravel::foundation::ServiceProvider {
-    spatie_package_tools::Package::new("missing-page-redirector").config(|config, env| {
+    spatie_package_tools::Package::<Config>::new("missing-page-redirector").config(|config, env| {
         config.set(Config::from_env(env));
     })
 }

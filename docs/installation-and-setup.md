@@ -4,12 +4,12 @@ weight: 3
 ---
 
 1. Install Rust 1.99 or newer using [rustup](https://rustup.rs/).
-2. Add the package and framework dependencies from crates.io:
+2. Add the package and framework dependencies from crates.io. The provider requires `spatie-laravel-package-tools >=0.1.10, <1.0`; Laravel Rust 0.1 and 0.2 are no longer supported:
 
 ```toml
 [dependencies]
-spatie-laravel-missing-page-redirector = "0.1.2"
-laravel = { package = "laravel-rust", version = ">=0.1.0, <1.0", default-features = false }
+spatie-laravel-missing-page-redirector = "0.1.3"
+laravel = { package = "laravel-rust", version = ">=0.3.0, <1.0", default-features = false }
 ```
 
 3. Commit `Cargo.lock` to pin resolved versions. For local development, you can replace the registry dependency with `path = "../laravel-missing-page-redirector-rust"`.
